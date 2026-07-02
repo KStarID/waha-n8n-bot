@@ -1,0 +1,17 @@
+# Environment
+.env
+
+# Docker volumes
+waha-sessions/
+n8n-data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log

@@ -1,0 +1,312 @@
+{
+  "name": "WAHA Auto Reply + AI",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-incoming",
+        "responseMode": "onReceived",
+        "responseData": "allEntries"
+      },
+      "id": "webhook-1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "0f844ad7-6d34-4e38-ab6c-733cb138676c"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-1",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "message",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "if-1",
+      "name": "Is Message",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nconst from = body.payload?.from || \"unknown\";\nconst text = body.payload?.body || \"\";\nconst session = body.session || \"default\";\nconst t = text.toLowerCase().trim();\n\nlet reply = \"\";\nlet isAI = false;\n\nif (t.includes(\"halo\") || t.includes(\"hai\") || t.includes(\"hi\")) {\n  reply = \"Halo! Ada yang bisa saya bantu?\";\n} else if (t.includes(\"jam berapa\")) {\n  reply = \"Sekarang jam \" + new Date().toLocaleString(\"id-ID\", {timeZone: \"Asia/Jakarta\"});\n} else if (t.includes(\"terima kasih\") || t.includes(\"thanks\")) {\n  reply = \"Sama-sama!\";\n} else {\n  isAI = true;\n}\n\nreturn [{ json: { chatId: from, text: text, reply: reply, session: session, isAI: isAI } }];"
+      },
+      "id": "code-check",
+      "name": "Check Keywords",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-ai",
+              "leftValue": "={{ $json.isAI }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      },
+      "id": "if-ai",
+      "name": "Needs AI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.19.0.1:20128/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk-94f...81c6"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"freetier\", messages: [{ role: \"system\", content: \"Kamu adalah asisten WhatsApp yang ramah. Jawab dalam Bahasa Indonesia dengan singkat dan jelas. Maksimal 2 paragraf.\" }, { role: \"user\", content: $json.text }], max_tokens: 200 }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "http-ai",
+      "name": "AI 9router",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiData = $input.first().json;\nconst prev = $('Check Keywords').first().json;\nlet reply = '';\ntry {\n  const raw = JSON.stringify(aiData);\n  const matches = raw.match(/\"content\":\"((?:[^\"\\\\\\\\]|\\\\\\\\.)*)\"/g);\n  if (matches && matches.length > 0) {\n    const last = matches[matches.length - 1];\n    reply = last.replace(/\"content\":\"/, '').replace(/\"$/, '').replace(/\\\\\\\\n/g, '\\\\n').replace(/\\\\\\\\\"/g, '\"');\n  } else {\n    reply = 'Maaf, saya tidak bisa memproses pesan ini.';\n  }\n} catch(e) {\n  reply = 'Error: ' + e.message;\n}\nreturn [{ json: { chatId: prev.chatId, text: reply, session: prev.session } }];"
+      },
+      "id": "code-extract",
+      "name": "Extract AI Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.19.0.1:3001/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "YOUR_WAHA_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chatId",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "name": "session",
+              "value": "={{ $json.session }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-reply-ai",
+      "name": "Send Reply (AI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.19.0.1:3001/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "YOUR_WAHA_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chatId",
+              "value": "={{ $json.chatId }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.reply }}"
+            },
+            {
+              "name": "session",
+              "value": "={{ $json.session }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-reply-fixed",
+      "name": "Send Reply (Fixed)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1120,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Message": {
+      "main": [
+        [
+          {
+            "node": "Check Keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Keywords": {
+      "main": [
+        [
+          {
+            "node": "Needs AI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs AI?": {
+      "main": [
+        [
+          {
+            "node": "AI 9router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Reply (Fixed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 9router": {
+      "main": [
+        [
+          {
+            "node": "Extract AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract AI Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Reply (AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
